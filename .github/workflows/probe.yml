@@ -1,0 +1,36 @@
+name: probe
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+env:
+  AWS_REGION: us-west-2
+  PLAN_ROLE: arn:aws:iam::703655428246:role/lz-test-plan
+  APPLY_ROLE: arn:aws:iam::703655428246:role/lz-test-apply
+jobs:
+  # R1: jobs with no environment (branch push, pull request, main) must not get either role.
+  no-environment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/try-role.sh "$PLAN_ROLE" deny
+      - run: scripts/try-role.sh "$APPLY_ROLE" deny
+  plan:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: plan
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/try-role.sh "$PLAN_ROLE" allow "plan/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.txt"
+      - run: scripts/try-role.sh "$APPLY_ROLE" deny
+  apply:
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: apply-management
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/try-role.sh "$APPLY_ROLE" allow "apply/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.txt"
+      - run: scripts/try-role.sh "$PLAN_ROLE" deny
